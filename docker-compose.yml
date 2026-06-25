@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: attribution_db
+    environment:
+      POSTGRES_USER: attribution_user
+      POSTGRES_PASSWORD: attribution_password
+      POSTGRES_DB: attribution_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U attribution_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+
+  attribution_api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: attribution_api
+    environment:
+      DATABASE_URL: postgresql://attribution_user:attribution_password@postgres:5432/attribution_db
+      JWT_SECRET: your-secret-key-change-in-production
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn attribution_api:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - .:/app
+
+  redis:
+    image: redis:7-alpine
+    container_name: attribution_cache
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+
+networks:
+  default:
+    name: attribution_network
